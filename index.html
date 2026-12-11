@@ -67,6 +67,17 @@
   #mute{position:fixed;right:max(14px,2vw);bottom:max(14px,2vh);z-index:7;width:42px;height:42px;border-radius:50%;border:1px solid rgba(233,180,106,.5);
     background:rgba(30,18,10,.55);color:#fff;font-size:18px;cursor:pointer;opacity:0;transition:opacity .8s;backdrop-filter:blur(4px)}
   .open #mute{opacity:1}
+  #quiz{width:min(560px,92vw);padding:34px 26px 28px;border-radius:22px;background:rgba(30,18,10,.55);border:1px solid rgba(233,180,106,.35);
+    box-shadow:0 20px 60px rgba(0,0,0,.45);backdrop-filter:blur(8px);text-align:center}
+  #q{font-family:"Playfair Display",serif;font-size:clamp(22px,3.2vw,32px);line-height:1.3;margin:6px 0 24px;color:#fff6ea;min-height:2.6em;display:grid;place-items:center}
+  #btns{display:flex;gap:18px;justify-content:center;align-items:center;min-height:64px}
+  #btns button,#no{font-family:Lato,sans-serif;font-weight:700;font-size:18px;border-radius:40px;padding:12px 34px;cursor:pointer;transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+  #yes{border:0;background:linear-gradient(135deg,#ffd38a,#e9a046);color:#3a1d08;box-shadow:0 8px 20px rgba(233,160,70,.35)}
+  #yes:hover{transform:scale(1.06)}
+  #no{border:1px solid rgba(255,246,234,.55);background:transparent;color:#fff6ea}
+  #no.run{position:fixed;z-index:9;transition:left .25s ease,top .25s ease}
+  #reply{height:26px;margin-top:16px;font-size:16px;color:#ffd38a;opacity:0;transition:opacity .3s}
+  #reply.on{opacity:1}
 </style>
 </head>
 <body>
@@ -106,7 +117,14 @@
   </div>
 </div>
 
-<div id="start"><div><div class="for">for Mourya</div><div class="tap">tap to open</div></div></div>
+<div id="start">
+  <div id="quiz">
+    <div class="for">Hey Mourya!</div>
+    <div id="q">Before your surprise… answer honestly 😏</div>
+    <div id="btns"><button id="yes">Okay</button><button id="no">No</button></div>
+    <div id="reply"></div>
+  </div>
+</div>
 <canvas id="leaves"></canvas>
 <button id="mute" title="Music on/off">🔊</button>
 
@@ -228,9 +246,58 @@ async function open() {
   await wait(3500);
   while (true) { await blowAndRelight(); await wait(4500); }
 }
-addEventListener('pointerdown', open);
+
 $('mute').addEventListener('pointerdown', toggleMute);
-addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') open(); });
+
+// ---------- funny questions before the surprise ----------
+const QUESTIONS = [
+  { q: 'Did you miss me? 🙈', yes: 'Yes, obviously', no: 'No', ok: 'I knew it 😎' },
+  { q: 'Am I your favorite friend? 😌', yes: 'Of course!', no: 'No', ok: 'Correct answer 🏆' },
+  { q: 'Will you give me a birthday treat? 🍕', yes: 'Yes, promise', no: 'No', ok: 'Deal! No backing out now 😤' },
+  { q: 'Do you admit I am the smartest one? 🤓', yes: 'Yes, you are', no: 'No', ok: 'Finally, the truth 😌' },
+  { q: 'Ready for your surprise? 🎁', yes: 'Open it! 🎉', no: null, ok: '' },
+];
+const TEASE = ['Nice try 😂', 'Nope, not allowed 🙅', 'Too slow!', 'Wrong button, buddy 😏', 'Just say yes 😆', 'You can’t escape 🤭', 'Still trying? 😂'];
+let qi = -1, dodges = 0, yesScale = 1;
+const no = $('no'), yes = $('yes'), reply = $('reply');
+
+function showReply(t) { reply.textContent = t; reply.classList.add('on'); }
+function nextQuestion() {
+  qi++; const Q = QUESTIONS[qi];
+  dodges = 0; yesScale = 1; yes.style.transform = '';
+  no.classList.remove('run'); no.style.left = no.style.top = ''; $('btns').appendChild(no);
+  $('q').textContent = Q.q; yes.textContent = Q.yes;
+  no.style.display = Q.no ? '' : 'none'; no.textContent = Q.no || '';
+}
+function runAway(e) {
+  if (e) { e.preventDefault(); e.stopPropagation(); }
+  const r = no.getBoundingClientRect();
+  if (!no.classList.contains('run')) {                 // lift it out of the row so it can fly anywhere
+    no.style.left = r.left + 'px'; no.style.top = r.top + 'px'; no.classList.add('run'); document.body.appendChild(no); no.offsetWidth;
+  }
+  const y = yes.getBoundingClientRect(), pad = 16; let x, t, tries = 0;
+  do {                                                  // pick a spot on screen that is away from the pointer and the Yes button
+    x = pad + Math.random() * (innerWidth - r.width - pad * 2); t = pad + Math.random() * (innerHeight - r.height - pad * 2); tries++;
+  } while (tries < 30 && ((Math.abs(x - r.left) < 140 && Math.abs(t - r.top) < 90) || (x < y.right + 20 && x + r.width > y.left - 20 && t < y.bottom + 20 && t + r.height > y.top - 20)));
+  no.style.left = x + 'px'; no.style.top = t + 'px';
+  dodges++; showReply(TEASE[(dodges - 1) % TEASE.length]);
+  yesScale = Math.min(1.8, yesScale + 0.12); yes.style.transform = `scale(${yesScale})`;
+  if (dodges === 6) no.textContent = 'Stop it 😂';
+}
+no.addEventListener('pointerenter', runAway);
+no.addEventListener('pointerdown', runAway);
+no.addEventListener('touchstart', runAway, { passive: false });
+no.addEventListener('click', runAway);
+
+yes.addEventListener('click', e => {
+  e.stopPropagation();
+  if (qi < 0) { reply.classList.remove('on'); nextQuestion(); return; }
+  const Q = QUESTIONS[qi];
+  if (qi === QUESTIONS.length - 1) { no.style.display = 'none'; open(); return; }
+  showReply(Q.ok); yes.disabled = true;
+  setTimeout(() => { yes.disabled = false; reply.classList.remove('on'); nextQuestion(); }, 1200);
+});
+
 </script>
 </body>
 </html>
